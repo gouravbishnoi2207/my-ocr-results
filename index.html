@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Multilingual OCR & Speech</title>
+
+<!-- Fonts & Icons (for the same feel as your screenshot) -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600&display=swap" rel="stylesheet">
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+
+<!-- OCR (local) -->
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<!-- PDF.js for converting PDFs to images before local OCR -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";</script>
+
+<style>
+  :root {
+    --bg: #1f3c6e;
+    --bg-deeper: #18335d;
+    --card: rgba(255,255,255,0.10);
+    --muted: rgba(255,255,255,0.3);
+    --text: #ffffff;
+    --accent: #7aa2ff;
+    --btn: #37b24d;
+    --btn-2: #f59f00;
+    --shadow: 0 10px 30px rgba(0,0,0,0.25);
+    --radius-xl: 18px;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: 'Poppins', sans-serif;
+    color: var(--text);
+    background: radial-gradient(1200px 600px at 15% -10%, #2f5baf33, transparent 60%),
+                radial-gradient(1200px 600px at 110% 0%, #2f5baf22, transparent 60%),
+                linear-gradient(135deg, #27457c, #1d3563 50%, #152a52);
+    min-height: 100vh;
+  }
+  header {
+    padding: 26px 24px;
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: .3px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: linear-gradient(180deg, #244170, #223e6a);
+    box-shadow: var(--shadow);
+    position: sticky; top: 0; z-index: 5;
+  }
+  header .logo {
+    width: 38px; height: 38px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    background: #66b1ff22;
+    border: 1px solid #66b1ff55;
+  }
+
+  /* Tabs */
+  .tabs {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin: 26px 0 14px;
+  }
+  .tab-btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 12px 18px;
+    border-radius: 14px;
+    border: 1px solid #ffffff26;
+    background: #aab3c233;
+    color: #e8eefc;
+    cursor: pointer;
+    font-weight: 600;
+    box-shadow: inset 0 -10px 20px #00000017;
+    transition: transform .15s ease, background .2s ease;
+  }
+  .tab-btn.active { background: #c1c9d944; color: #fff; }
+  .tab-btn:hover { transform: translateY(-1px); }
+
+  /* Container + Card */
+  .wrap { padding: 18px; display: flex; justify-content: center; }
+  .card {
+    width: min(940px, 92vw);
+    background: var(--card);
+    border: 1px solid #ffffff22;
+    border-radius: var(--radius-xl);
+    padding: 28px;
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(8px);
+  }
+  .card h2 {
+    margin: 0 0 18px;
+    font-size: 26px; font-weight: 700;
+    display: flex; align-items: center; gap: 10px;
+  }
+
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .row > * { margin: 6px 0; }
+  input[type="file"] {
+    background: #ffffff18; color: #fff; border: 1px dashed #ffffff44;
+    padding: 10px 12px; border-radius: 10px;
+  }
+  select, input[type="text"] {
+    background: #ffffff18; color: #fff; border: 1px solid #ffffff33;
+    padding: 10px 12px; border-radius: 10px; outline: none;
+  }
+  .btn {
+    border: none; color: #fff; font-weight: 700; cursor: pointer;
+    padding: 11px 16px; border-radius: 12px; box-shadow: var(--shadow);
+    transition: transform .05s ease, filter .2s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: #2fb344; }
+  .btn-secondary { background: #64748b; }
+  .btn-warn { background: var(--btn-2); color: #1f2937; }
+  .btn[disabled] { opacity: .6; cursor: not-allowed; }
+
+  .output {
+    background: linear-gradient(145deg, #3a5f9b33, #213b6f44);
+    border: 1px solid #ffffff22;
+    border-radius: 14px; padding: 16px;
+    min-height: 200px; color: #e9eefc; resize: vertical;
+  }
+
+  .actions { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+  .muted { color: var(--muted); font-size: 13px; }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  .pill {
+    display: inline-flex; gap: 8px; align-items: center;
+    background: #ffffff12; border: 1px solid #ffffff2c; color: #e1eafc;
+    padding: 8px 10px; border-radius: 999px; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><i class="fa-solid fa-globe"></i></div>
+  AI Multilingual OCR & Speech
+</header>
+
+<div class="tabs">
+  <button class="tab-btn active" id="btn-ocr"><i class="fa-regular fa-file-lines"></i> OCR</button>
+  <button class="tab-btn" id="btn-speech"><i class="fa-solid fa-gavel"></i> Speech</button>
+</div>
+
+<!-- OCR PANEL -->
+<div class="wrap panel active" id="panel-ocr">
+  <div class="card">
+    <h2><i class="fa-regular fa-file"></i> Document OCR</h2>
+
+    <div class="row">
+      <input type="file" id="ocr-file" accept="image/*,application/pdf">
+
+      <!-- Expanded languages -->
+      <select id="ocr-lang" title="Tesseract language codes (can combine with +)">
+        <!-- Popular -->
+        <option value="eng" selected>English (eng)</option>
+        <option value="hin">Hindi (hin)</option>
+        <option value="urd">Urdu (urd)</option>
+        <option value="fra">French (fra)</option>
+        <option value="spa">Spanish (spa)</option>
+        <option value="deu">German (deu)</option>
+        <option value="ita">Italian (ita)</option>
+        <option value="por">Portuguese (por)</option>
+        <option value="rus">Russian (rus)</option>
+        <option value="ara">Arabic (ara)</option>
+        <!-- Indian languages -->
+        <option value="ben">Bengali (ben)</option>
+        <option value="mar">Marathi (mar)</option>
+        <option value="guj">Gujarati (guj)</option>
+        <option value="pan">Punjabi/Gurmukhi (pan)</option>
+        <option value="tam">Tamil (tam)</option>
+        <option value="tel">Telugu (tel)</option>
+        <option value="kan">Kannada (kan)</option>
+        <option value="mal">Malayalam (mal)</option>
+        <option value="ori">Odia (ori)</option>
+        <!-- Multilingual presets -->
+        <option value="eng+hin">English + Hindi</option>
+        <option value="eng+hin+urd">English + Hindi + Urdu</option>
+        <option value="eng+fra+spa">English + French + Spanish</option>
+        <option value="custom">Custom… (type codes)</option>
+      </select>
+
+      <!-- Engine selector -->
+      <select id="ocr-engine" title="Choose OCR engine">
+        <option value="local" selected>Engine: Local (Tesseract.js)</option>
+        <option value="online">Engine: Online (OCR.space)</option>
+      </select>
+
+      <!-- API key (only used for Online engine) -->
+      <input type="text" id="ocr-api-key" placeholder="OCR.space API Key (default: helloworld)" value="helloworld" style="min-width:280px">
+      <button class="btn btn-primary" id="ocr-start">Start OCR</button>
+    </div>
+
+    <p class="muted" id="ocr-status">Status: Waiting for file…</p>
+
+    <textarea class="output" id="ocr-output" placeholder="Your extracted text will appear here..."></textarea>
+
+    <div class="actions">
+      <button class="btn btn-secondary" id="download-json" disabled>Download JSON</button>
+      <button class="btn btn-warn" id="download-md" disabled>Download README.md</button>
+      <button class="btn btn-primary" id="open-github" disabled title="Open a pre-filled README.md on GitHub in your repo">Open on GitHub</button>
+      <span class="pill" id="progress-pill" style="display:none;"><i class="fa-solid fa-spinner fa-spin"></i><span id="progress-text">Processing…</span></span>
+    </div>
+
+    <p class="muted">Tip: For multiple languages, pick a preset or choose <b>Custom…</b> and type codes like <code>eng+hin+urd</code>.</p>
+  </div>
+</div>
+
+<!-- SPEECH PANEL -->
+<div class="wrap panel" id="panel-speech">
+  <div class="card">
+    <h2><i class="fa-solid fa-microphone-lines"></i> Speech to Text</h2>
+
+    <div class="row">
+      <select id="speech-lang">
+        <option value="en-IN">English (India)</option>
+        <option value="hi-IN">Hindi</option>
+        <option value="en-US">English (US)</option>
+        <option value="fr-FR">French</option>
+        <option value="es-ES">Spanish</option>
+        <option value="ur-PK">Urdu</option>
+      </select>
+      <button class="btn btn-primary" id="speech-start">Start Listening</button>
+      <button class="btn btn-secondary" id="speech-stop" disabled>Stop</button>
+    </div>
+
+    <p class="muted" id="speech-status">Status: Idle</p>
+    <textarea class="output" id="speech-output" placeholder="Your speech will appear here..."></textarea>
+    <div class="actions">
+      <button class="btn btn-warn" id="copy-speech" disabled>Copy Text</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---------- Tabs ----------
+  const btnOCR = document.getElementById('btn-ocr');
+  const btnSpeech = document.getElementById('btn-speech');
+  const panelOCR = document.getElementById('panel-ocr');
+  const panelSpeech = document.getElementById('panel-speech');
+
+  const setTab = (tab) => {
+    const ocrActive = tab === 'ocr';
+    btnOCR.classList.toggle('active', ocrActive);
+    btnSpeech.classList.toggle('active', !ocrActive);
+    panelOCR.classList.toggle('active', ocrActive);
+    panelSpeech.classList.toggle('active', !ocrActive);
+  };
+  btnOCR.onclick = () => setTab('ocr');
+  btnSpeech.onclick = () => setTab('speech');
+
+  // ---------- Elements ----------
+  const ocrFile = document.getElementById('ocr-file');
+  const ocrLang = document.getElementById('ocr-lang');
+  const ocrEngine = document.getElementById('ocr-engine');
+  const ocrApiKey = document.getElementById('ocr-api-key');
+  const ocrStart = document.getElementById('ocr-start');
+  const ocrOutput = document.getElementById('ocr-output');
+  const ocrStatus = document.getElementById('ocr-status');
+  const progressPill = document.getElementById('progress-pill');
+  const progressText = document.getElementById('progress-text');
+  const btnJSON = document.getElementById('download-json');
+  const btnMD = document.getElementById('download-md');
+  const btnGH = document.getElementById('open-github');
+
+  let ocrText = "";
+
+  // ---------- Helpers ----------
+  function enableDownloads(can) {
+    btnJSON.disabled = !can;
+    btnMD.disabled = !can;
+    btnGH.disabled = !can;
+  }
+  function blobDownload(filename, data, type) {
+    const blob = new Blob([data], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click();
+    URL.revokeObjectURL(url);
+  }
+  function mapToOcrSpaceLang(code) {
+    // OCR.space uses ISO codes like "eng", "hin", etc.
+    // If multiple like "eng+hin" are given, OCR.space will only accept one — so pick the first.
+    if (code.includes('+')) return code.split('+')[0];
+    return code;
+  }
+  function askCustomLangIfNeeded(value) {
+    if (value === 'custom') {
+      const typed = prompt('Enter Tesseract language codes (use + to combine):\nExamples: eng+hin, eng+fra+spa, eng+urd');
+      if (typed && /\w/.test(typed)) return typed.trim();
+      return 'eng';
+    }
+    return value;
+  }
+  async function pdfToImages(file) {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    const images = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      const viewport = page.getViewport({ scale: 2.0 });
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = viewport.width; canvas.height = viewport.height;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      images.push(canvas.toDataURL('image/png'));
+    }
+    return images;
+  }
+
+  // ---------- Local OCR (Tesseract.js) ----------
+  async function runLocalOCR(imageDataUrl, lang) {
+    const { data } = await Tesseract.recognize(imageDataUrl, lang, {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          progressText.textContent = `Recognizing… ${(m.progress * 100).toFixed(1)}%`;
+        }
+      }
+    });
+    return data.text || "";
+  }
+
+  // ---------- Online OCR (OCR.space) ----------
+  async function runOnlineOCR(fileOrDataUrl, lang, apiKey) {
+    // OCR.space supports direct file upload (multipart/form-data). If we have a dataURL, convert to Blob.
+    let fileObj;
+    if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
+      const res = await fetch(fileOrDataUrl);
+      const blob = await res.blob();
+      fileObj = new File([blob], 'page.png', { type: blob.type || 'image/png' });
+    } else if (fileOrDataUrl instanceof File) {
+      fileObj = fileOrDataUrl;
+    } else {
+      throw new Error("Unsupported input for online OCR");
+    }
+
+    const form = new FormData();
+    form.append("file", fileObj);
+    form.append("language", mapToOcrSpaceLang(lang)); // eng, hin, etc.
+    form.append("isOverlayRequired", "false");
+    form.append("OCREngine", "2"); // better engine
+    const key = apiKey && apiKey.trim() ? apiKey.trim() : "helloworld";
+
+    const resp = await fetch("https://api.ocr.space/parse/image", {
+      method: "POST",
+      headers: { "apikey": key },
+      body: form
+    });
+
+    if (!resp.ok) throw new Error("API request failed: " + resp.status);
+    const json = await resp.json();
+    if (json.IsErroredOnProcessing) {
+      throw new Error(json.ErrorMessage || "Online OCR error");
+    }
+    const parsed = (json.ParsedResults && json.ParsedResults[0] && json.ParsedResults[0].ParsedText) || "";
+    return parsed;
+  }
+
+  // ---------- README builder ----------
+  function buildReadme(lang, engine, text) {
+    const dt = new Date();
+    const iso = dt.toISOString();
+    return `# OCR Result\n\n` +
+`> Generated on ${iso}\n\n` +
+`**Engine:** ${engine}  \n` +
+`**Languages:** ${lang}\n\n` +
+`---\n\n` +
+`## Extracted Text\n\n` +
+`${text || '(No text found)'}\n\n` +
+`---\n\n` +
+`## How to Reproduce\n\n` +
+`1. Open this web app in your browser.\n` +
+`2. Choose your file (image/PDF).\n` +
+`3. Pick languages (you can combine like \`eng+hin+urd\`).\n` +
+`4. Click **Start OCR**.\n\n` +
+`## Notes\n` +
+`- Local OCR uses Tesseract.js and downloads language data on demand.\n` +
+`- Online OCR uses OCR.space; for best results, replace the demo key with your own API key.\n`;
+  }
+
+  // ---------- Main OCR button ----------
+  ocrStart.onclick = async () => {
+    enableDownloads(false);
+    ocrText = "";
+    const file = ocrFile.files[0];
+    if (!file) { alert("Please choose a file."); return; }
+
+    let langSel = askCustomLangIfNeeded(ocrLang.value);
+    const engine = ocrEngine.value;
+
+    ocrOutput.value = "";
+    ocrStatus.textContent = "Status: Processing…";
+    progressPill.style.display = "inline-flex";
+    progressText.textContent = "Preparing…";
+
+    try {
+      if (engine === "local") {
+        if (file.type === "application/pdf") {
+          const pages = await pdfToImages(file);
+          let combined = "";
+          for (let i = 0; i < pages.length; i++) {
+            progressText.textContent = `Page ${i+1}/${pages.length}…`;
+            const txt = await runLocalOCR(pages[i], langSel);
+            combined += `\n--- Page ${i+1} ---\n${txt}`;
+          }
+          ocrText = combined.trim();
+        } else {
+          const imgUrl = URL.createObjectURL(file);
+          ocrText = (await runLocalOCR(imgUrl, langSel)).trim();
+        }
+      } else {
+        // Online engine
+        if (file.type === "application/pdf") {
+          ocrText = (await runOnlineOCR(file, langSel, ocrApiKey.value)).trim();
+        } else {
+          ocrText = (await runOnlineOCR(file, langSel, ocrApiKey.value)).trim();
+        }
+      }
+
+      ocrOutput.value = ocrText || "No text found.";
+      ocrStatus.textContent = "Status: Done ✅";
+      enableDownloads(true);
+
+      // Prebuild README for other buttons
+      window.__latestREADME__ = buildReadme(langSel, engine, ocrText);
+      window.__latestLang__ = langSel;
+      window.__latestEngine__ = engine;
+    } catch (e) {
+      console.error(e);
+      ocrStatus.textContent = "Status: Error ❌ " + e.message;
+      ocrOutput.value = (ocrOutput.value || "") + "\n\n[Error] " + e.message;
+      enableDownloads(false);
+    } finally {
+      progressPill.style.display = "none";
+    }
+  };
+
+  // ---------- Downloads ----------
+  document.getElementById('download-json').onclick = () => {
+    const data = { engine: window.__latestEngine__ || ocrEngine.value, language: window.__latestLang__ || ocrLang.value, text: ocrText };
+    blobDownload(`ocr_result_${Date.now()}.json`, JSON.stringify(data, null, 2), "application/json");
+  };
+  document.getElementById('download-md').onclick = () => {
+    const md = window.__latestREADME__ || buildReadme(ocrLang.value, ocrEngine.value, ocrText);
+    blobDownload(`README.md`, md, "text/markdown");
+  };
+
+  // ---------- GitHub (open pre-filled README in your repo) ----------
+  btnGH.onclick = () => {
+    const usernameDefault = 'gouravbishnoi2207'; // changeable via prompt
+    const user = prompt('GitHub username:', usernameDefault) || usernameDefault;
+    const repo = prompt('Existing repository name (will open new-file page):', 'my-ocr-results');
+    if (!repo) return;
+    const branch = prompt('Branch name:', 'main') || 'main';
+    const md = encodeURIComponent(window.__latestREADME__ || buildReadme(ocrLang.value, ocrEngine.value, ocrText));
+    const filename = 'README.md';
+    // This opens the GitHub new-file editor in the chosen repo/branch with prefilled filename & content.
+    const url = `https://github.com/${user}/${repo}/new/${branch}?filename=${encodeURIComponent(filename)}&value=${md}`;
+    window.open(url, '_blank');
+  };
+
+  // ---------- Speech to Text ----------
+  const speechLang = document.getElementById('speech-lang');
+  const speechStart = document.getElementById('speech-start');
+  const speechStop = document.getElementById('speech-stop');
+  const speechOut = document.getElementById('speech-output');
+  const speechStatus = document.getElementById('speech-status');
+  const copySpeech = document.getElementById('copy-speech');
+
+  let recognition = null;
+  if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SR();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+
+    recognition.onstart = () => {
+      speechStatus.textContent = "Status: Listening…";
+      speechStart.disabled = true; speechStop.disabled = false;
+      copySpeech.disabled = true;
+    };
+    recognition.onresult = (e) => {
+      let t = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        t += e.results[i][0].transcript;
+      }
+      speechOut.value = t;
+      copySpeech.disabled = t.length === 0;
+    };
+    recognition.onend = () => {
+      speechStatus.textContent = "Status: Idle";
+      speechStart.disabled = false; speechStop.disabled = true;
+    };
+  } else {
+    speechStatus.textContent = "Status: Speech API not supported in this browser.";
+    speechStart.disabled = true;
+  }
+
+  speechStart.onclick = () => { if (recognition){ recognition.lang = speechLang.value; recognition.start(); } };
+  speechStop.onclick = () => { if (recognition){ recognition.stop(); } };
+  copySpeech.onclick = async () => {
+    await navigator.clipboard.writeText(speechOut.value || "");
+    copySpeech.textContent = "Copied!";
+    setTimeout(()=> copySpeech.textContent = "Copy Text", 900);
+  };
+</script>
+</body>
+</html>
